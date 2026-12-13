@@ -20,10 +20,13 @@ Open `game/index.html` in a desktop browser — no network, no build step.
 - **Move:** WASD, arrow keys (hold to keep moving), swipe, or on-screen D-pad
 - **R:** restart the maze · **Enter:** next level after escaping
 - Collect **all energy cores** to unlock the portal (LOCKED → EXIT)
-- A **sentry drone** hit costs **+15 moves** and returns you to the start
+- Grab **powerups**: ◆ Shield (absorbs a hit), ◎ Map Pulse (reveals
+  the labyrinth), ⚡ Drone Slow (jams drones for 12s)
+- A **sentry drone** hit costs **+15 moves** and returns you to the start;
+  Hard mode and deeper levels field a faster magenta **hunter drone**
 - Difficulties: Easy 15×15 (2 cores), Normal 21×21 (3 cores),
   Hard 29×29 (4 cores); each level grows the maze
-- Best time per difficulty is saved locally
+- Score, S/A/B/C rank, explored-% and best time per difficulty (saved locally)
 
 ## Features
 
@@ -31,8 +34,10 @@ Open `game/index.html` in a desktop browser — no network, no build step.
 - Visible neon maze, marked exit portal, minimap that fills as you go
 - Timed (0.1s) and move-counted runs with HUD + win card
 - Fog-of-war lighting: bright radius around you, explored areas stay dim
-- Sentry drones pathfinding through corridors toward you
-- Particle bursts, screen shake, trail, synth sound effects (mutable)
+- Sentry + hunter drones pathfinding through corridors toward you
+- Powerups, score system, S-rank win card with explored-%
+- Animated energy-flow walls, portal light beam, circuit-city backdrop
+- Particle bursts, pulse rings, screen shake, trail, synth SFX (mutable)
 - Single static HTML file: canvas + vanilla JS + WebAudio, zero assets
 
 ## Layout
