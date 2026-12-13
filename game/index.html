@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>NEON LABYRINTH — a maze run</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; background:#05060f; overflow:hidden;
+    font-family:"Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif; color:#dfe9ff; }
+  #wrap { position:fixed; inset:0; display:flex; flex-direction:column; }
+  #hud { display:flex; align-items:center; gap:18px; padding:10px 18px; flex-wrap:wrap;
+    background:linear-gradient(180deg,#0b0e24,#070818); border-bottom:1px solid #26306b;
+    box-shadow:0 2px 18px rgba(64,224,255,.18); z-index:5; }
+  #hud .logo { font-weight:900; letter-spacing:3px; font-size:20px;
+    background:linear-gradient(90deg,#37f4ff,#ff3df2,#ffe93d); -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 0 8px rgba(55,244,255,.55)); }
+  .stat { font-size:13px; letter-spacing:1px; color:#8fa3d9; text-transform:uppercase; }
+  .stat b { display:block; font-size:19px; color:#fff; letter-spacing:1px; font-variant-numeric:tabular-nums;
+    text-shadow:0 0 10px rgba(55,244,255,.8); }
+  .stat b.pink { text-shadow:0 0 10px rgba(255,61,242,.9); }
+  .stat b.gold { text-shadow:0 0 10px rgba(255,233,61,.9); }
+  #cores { display:flex; gap:6px; align-items:center; }
+  .corepip { width:16px; height:16px; transform:rotate(45deg); border:2px solid #ffe93d; border-radius:3px;
+    background:transparent; transition:all .3s; }
+  .corepip.on { background:#ffe93d; box-shadow:0 0 14px #ffe93d,0 0 30px rgba(255,233,61,.6); }
+  #hud .spacer { flex:1; }
+  button { background:#121736; color:#cfe6ff; border:1px solid #3a4aa0; border-radius:10px;
+    padding:8px 14px; font-size:14px; font-weight:700; letter-spacing:1px; cursor:pointer;
+    box-shadow:0 0 12px rgba(58,74,160,.35) inset; }
+  button:hover { border-color:#37f4ff; color:#fff; box-shadow:0 0 14px rgba(55,244,255,.45); }
+  #stage { position:relative; flex:1; }
+  canvas#game { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #minimapBox { position:absolute; top:14px; right:14px; background:rgba(8,10,28,.82);
+    border:1px solid #33419b; border-radius:14px; padding:10px; z-index:4;
+    box-shadow:0 0 24px rgba(55,244,255,.25); backdrop-filter:blur(4px); }
+  #minimapBox .cap { font-size:11px; letter-spacing:2px; color:#8fa3d9; text-align:center; margin-bottom:6px; }
+  canvas#minimap { display:block; }
+  #toast { position:absolute; left:50%; top:22px; transform:translateX(-50%) translateY(-8px);
+    background:rgba(10,12,34,.9); border:1px solid #37f4ff; color:#eaffff; border-radius:999px;
+    padding:9px 20px; font-weight:800; letter-spacing:1px; opacity:0; transition:all .35s; z-index:6;
+    box-shadow:0 0 24px rgba(55,244,255,.5); pointer-events:none; white-space:nowrap; }
+  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  .overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; z-index:8;
+    background:radial-gradient(ellipse at center, rgba(10,12,40,.55), rgba(3,4,14,.92)); }
+  .overlay.hidden { display:none; }
+  .panel { text-align:center; padding:38px 48px; border-radius:22px; max-width:min(680px,92vw);
+    background:linear-gradient(160deg, rgba(18,22,58,.95), rgba(8,8,28,.97));
+    border:1px solid #3a4aa0; box-shadow:0 0 60px rgba(255,61,242,.35), 0 0 120px rgba(55,244,255,.25); }
+  .panel h1 { font-size:54px; font-weight:900; letter-spacing:6px; line-height:1.05;
+    background:linear-gradient(90deg,#37f4ff,#7d6bff,#ff3df2,#ffe93d);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 0 16px rgba(125,107,255,.65)); }
+  .panel h2 { font-size:40px; font-weight:900; letter-spacing:4px; color:#ffe93d;
+    text-shadow:0 0 24px rgba(255,233,61,.8); }
+  .panel p { margin:16px 0; color:#b9c8f2; font-size:16px; line-height:1.55; }
+  .panel .keys { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin:14px 0 4px; }
+  .key { border:1px solid #46579f; border-bottom-width:3px; border-radius:8px; padding:5px 11px;
+    background:#10142f; font-weight:800; color:#eaf2ff; font-size:13px; }
+  .diffrow { display:flex; gap:12px; justify-content:center; margin-top:20px; flex-wrap:wrap; }
+  .diff { padding:14px 22px; font-size:16px; border-radius:14px; }
+  .diff small { display:block; font-size:11px; color:#8fa3d9; letter-spacing:1px; margin-top:3px; font-weight:600; }
+  .diff.easy { border-color:#2ee6a8; } .diff.med { border-color:#37f4ff; } .diff.hard { border-color:#ff3df2; }
+  .bigbtn { margin-top:22px; padding:15px 40px; font-size:18px; border-radius:14px; color:#081018;
+    background:linear-gradient(90deg,#37f4ff,#2ee6a8); border:none; font-weight:900; letter-spacing:2px;
+    box-shadow:0 0 34px rgba(55,244,255,.65); }
+  .winstats { display:flex; gap:34px; justify-content:center; margin:20px 0 4px; }
+  .winstats .stat b { font-size:30px; }
+  #dpad { position:absolute; left:16px; bottom:16px; z-index:5; display:none;
+    grid-template-columns:52px 52px 52px; grid-template-rows:52px 52px 52px; gap:6px; opacity:.92; }
+  #dpad button { font-size:20px; padding:0; border-radius:14px; background:rgba(16,20,47,.85); }
+  #dpad .up{grid-column:2} #dpad .left{grid-column:1;grid-row:2}
+  #dpad .right{grid-column:3;grid-row:2} #dpad .down{grid-column:2;grid-row:3}
+  @media (pointer:coarse) { #dpad{display:grid} .panel h1{font-size:38px} }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <div class="logo">NEON LABYRINTH</div>
+    <div class="stat">Level<b id="hLevel">1</b></div>
+    <div class="stat">Time<b id="hTime">0:00.0</b></div>
+    <div class="stat">Moves<b id="hMoves" class="pink">0</b></div>
+    <div class="stat">Best<b id="hBest" class="gold">—</b></div>
+    <div class="stat">Energy cores
+      <div id="cores" style="margin-top:5px"></div>
+    </div>
+    <div class="spacer"></div>
+    <button id="btnSound">SOUND ON</button>
+    <button id="btnNew">NEW MAZE</button>
+  </div>
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <div id="minimapBox"><div class="cap">MAP · FILLS AS YOU GO</div><canvas id="minimap" width="168" height="168"></canvas></div>
+    <div id="toast"></div>
+    <div id="dpad">
+      <button class="up" data-dir="0,-1">▲</button>
+      <button class="left" data-dir="-1,0">◀</button>
+      <button class="right" data-dir="1,0">▶</button>
+      <button class="down" data-dir="0,1">▼</button>
+    </div>
+    <div class="overlay" id="startScreen">
+      <div class="panel">
+        <h1>NEON<br>LABYRINTH</h1>
+        <p>You are the last runner in a sleeping circuit-city. Collect the
+           <b style="color:#ffe93d">energy cores</b> to unlock the exit portal,
+           dodge the <b style="color:#ff5470">sentry drones</b>, and escape —
+           every run is <b>timed</b> and every step <b>counted</b>.
+           Your map fills in as you explore.</p>
+        <div class="keys">
+          <span class="key">W A S D</span><span class="key">← ↑ ↓ →</span>
+          <span class="key">SWIPE</span><span class="key">R · RESTART</span>
+        </div>
+        <div class="diffrow">
+          <button class="diff easy" data-diff="easy">EASY<small>15 × 15 · 2 CORES</small></button>
+          <button class="diff med" data-diff="med">NORMAL<small>21 × 21 · 3 CORES</small></button>
+          <button class="diff hard" data-diff="hard">HARD<small>29 × 29 · 4 CORES</small></button>
+        </div>
+      </div>
+    </div>
+    <div class="overlay hidden" id="winScreen">
+      <div class="panel">
+        <h2>✦ ESCAPED ✦</h2>
+        <p id="winLine">The portal hums shut behind you. The city sleeps on.</p>
+        <div class="winstats">
+          <div class="stat">Time<b id="wTime">0:00.0</b></div>
+          <div class="stat">Moves<b id="wMoves" class="pink">0</b></div>
+          <div class="stat">Level<b id="wLevel" class="gold">1</b></div>
+        </div>
+        <button class="bigbtn" id="btnNext">NEXT LEVEL ▶</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+/* NEON LABYRINTH — original offline maze game. No network, no assets. */
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+const mm = document.getElementById('minimap'), mmx = mm.getContext('2d');
+const $ = id => document.getElementById(id);
+const DIFFS = { easy:{n:15,cores:2,drones:1}, med:{n:21,cores:3,drones:2}, hard:{n:29,cores:4,drones:3} };
+let diff = 'med', level = 1, N = 21, grid = [], explored = [], cores = [], drones = [];
+let player = {x:1,y:1,px:1,py:1}, exit = {x:19,y:19}, moves = 0, startT = 0, elapsed = 0;
+let playing = false, won = false, soundOn = true, particles = [], trail = [], shake = 0;
+let best = JSON.parse(localStorage.getItem('neonLabyrinthBest') || '{}');
+const DIRS = [[1,0],[-1,0],[0,1],[0,-1]];
+
+/* ---------- maze generation: recursive backtracker + loop carving ---------- */
+function genMaze(n){
+  const g = Array.from({length:n},()=>Array(n).fill(1));
+  const stack = [[1,1]]; g[1][1] = 0;
+  while(stack.length){
+    const [x,y] = stack[stack.length-1];
+    const opts = DIRS.map(([dx,dy])=>[x+dx*2,y+dy*2,dx,dy])
+      .filter(([nx,ny])=>nx>0&&ny>0&&nx<n-1&&ny<n-1&&g[ny][nx]===1);
+    if(!opts.length){ stack.pop(); continue; }
+    const [nx,ny,dx,dy] = opts[(Math.random()*opts.length)|0];
+    g[y+dy][x+dx] = 0; g[ny][nx] = 0; stack.push([nx,ny]);
+  }
+  for(let i=0;i<n*n*0.045;i++){ // knock out some walls -> loops, fairer chases
+    const x = 1+((Math.random()*(n-2))|0), y = 1+((Math.random()*(n-2))|0);
+    if(g[y][x]===1 && ((g[y][x-1]===0&&g[y][x+1]===0)||(g[y-1][x]===0&&g[y+1][x]===0))) g[y][x]=0;
+  }
+  return g;
+}
+function farCells(g,n){
+  const dist = Array.from({length:n},()=>Array(n).fill(-1)); dist[1][1]=0;
+  const q=[[1,1]];
+  while(q.length){ const [x,y]=q.shift();
+    for(const [dx,dy] of DIRS){ const nx=x+dx,ny=y+dy;
+      if(nx>=0&&ny>=0&&nx<n&&ny<n&&g[ny][nx]===0&&dist[ny][nx]<0){dist[ny][nx]=dist[y][x]+1;q.push([nx,ny]);} } }
+  const cells=[]; for(let y=0;y<n;y++)for(let x=0;x<n;x++) if(dist[y][x]>0) cells.push({x,y,d:dist[y][x]});
+  return cells.sort((a,b)=>b.d-a.d);
+}
+function newGame(d, keepLevel){
+  diff = d || diff; if(!keepLevel) level = 1;
+  const cfg = DIFFS[diff];
+  N = cfg.n + Math.min(8,(level-1)*2); if(N%2===0) N++;
+  grid = genMaze(N);
+  explored = Array.from({length:N},()=>Array(N).fill(false));
+  const far = farCells(grid,N);
+  exit = {x:far[0].x, y:far[0].y};
+  const spread = far.filter(c=>c.d > far[0].d*0.35 && !(c.x===exit.x&&c.y===exit.y));
+  cores = [];
+  for(let i=0;i<cfg.cores && spread.length;i++){
+    let bestC = spread[(Math.random()*spread.length)|0], bestScore = -1;
+    for(const c of spread){ const s = Math.min(...cores.map(k=>Math.abs(k.x-c.x)+Math.abs(k.y-c.y)), 99) + c.d*0.3;
+      if(s>bestScore){bestScore=s;bestC=c;} }
+    cores.push({x:bestC.x,y:bestC.y,got:false});
+    for(let j=spread.length-1;j>=0;j--) if(Math.abs(spread[j].x-bestC.x)+Math.abs(spread[j].y-bestC.y)<4) spread.splice(j,1);
+  }
+  drones = [];
+  const droneSpots = far.filter(c=>c.d>far[0].d*0.5);
+  for(let i=0;i<cfg.drones && droneSpots.length;i++){
+    const s = droneSpots[(Math.random()*droneSpots.length)|0];
+    drones.push({x:s.x,y:s.y,px:s.x,py:s.y,t:Math.random()});
+  }
+  player = {x:1,y:1,px:1,py:1}; moves = 0; elapsed = 0; startT = performance.now();
+  won = false; playing = true; particles = []; trail = [];
+  markExplored(); renderCores(); updateHUD();
+  $('startScreen').classList.add('hidden'); $('winScreen').classList.add('hidden');
+  toast('Collect ' + cores.length + ' cores, then reach the portal!');
+}
+function markExplored(){
+  for(let y=Math.max(0,player.y-3);y<=Math.min(N-1,player.y+3);y++)
+    for(let x=Math.max(0,player.x-3);x<=Math.min(N-1,player.x+3);x++)
+      if(Math.hypot(x-player.x,y-player.y)<=3.2) explored[y][x]=true;
+}
+function renderCores(){
+  $('cores').innerHTML = cores.map(c=>'<div class="corepip'+(c.got?' on':'')+'"></div>').join('');
+}
+function fmt(t){ const m=(t/60000)|0, s=((t%60000)/1000); return m+':'+(s<10?'0':'')+s.toFixed(1); }
+function updateHUD(){
+  $('hLevel').textContent = level;
+  $('hMoves').textContent = moves;
+  $('hTime').textContent = fmt(elapsed);
+  const b = best[diff]; $('hBest').textContent = b ? fmt(b) : '—';
+}
+let toastTimer = 0;
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),2600); }
+
+/* ---------- sound: tiny WebAudio synth, no assets ---------- */
+let AC = null;
+function beep(freq, dur, type, vol, slide){
+  if(!soundOn) return;
+  try{
+    AC = AC || new (window.AudioContext||window.webkitAudioContext)();
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type||'sine'; o.frequency.value = freq;
+    if(slide) o.frequency.exponentialRampToValueAtTime(slide, AC.currentTime+dur);
+    g.gain.setValueAtTime(vol||0.08, AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime+dur);
+    o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime+dur);
+  }catch(e){}
+}
+const sfx = {
+  step:()=>beep(220+Math.random()*60,.05,'triangle',.025),
+  bump:()=>beep(90,.09,'square',.04),
+  core:()=>{beep(880,.16,'sine',.09,1760); setTimeout(()=>beep(1320,.22,'sine',.07,2640),70);},
+  hit:()=>beep(320,.3,'sawtooth',.1,60),
+  unlock:()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.22,'sine',.08),i*95));},
+  win:()=>{[523,659,784,1046,1318,1568].forEach((f,i)=>setTimeout(()=>beep(f,.34,'triangle',.1),i*120));}
+};
+
+/* ---------- movement ---------- */
+function tryMove(dx,dy){
+  if(!playing || won) return;
+  const nx = player.x+dx, ny = player.y+dy;
+  if(nx<0||ny<0||nx>=N||ny>=N || grid[ny][nx]===1){ sfx.bump(); shake = Math.max(shake,3); return; }
+  player.x = nx; player.y = ny; moves++; sfx.step(); markExplored();
+  trail.push({x:nx,y:ny,a:1}); if(trail.length>26) trail.shift();
+  for(const c of cores) if(!c.got && c.x===nx && c.y===ny){
+    c.got = true; sfx.core(); burst(nx,ny,'#ffe93d',26); renderCores();
+    const left = cores.filter(k=>!k.got).length;
+    if(left===0){ toast('✦ PORTAL UNLOCKED — GO! ✦'); sfx.unlock(); burst(exit.x,exit.y,'#37f4ff',40); }
+    else toast('Core secured! ' + left + ' to go');
+  }
+  if(nx===exit.x && ny===exit.y){
+    if(cores.every(c=>c.got)) win();
+    else { toast('Portal locked — ' + cores.filter(c=>!c.got).length + ' core(s) missing'); sfx.bump(); }
+  }
+  updateHUD();
+}
+function win(){
+  elapsed = performance.now()-startT;
+  won = true; playing = false; sfx.win();
+  burst(player.x,player.y,'#ff3df2',60); burst(player.x,player.y,'#37f4ff',60);
+  if(!best[diff] || elapsed < best[diff]){ best[diff]=elapsed;
+    localStorage.setItem('neonLabyrinthBest', JSON.stringify(best)); }
+  $('wTime').textContent = fmt(elapsed); $('wMoves').textContent = moves; $('wLevel').textContent = level;
+  $('winLine').textContent = 'Level ' + level + ' cleared on ' + diff.toUpperCase() +
+    '. The portal hums shut behind you — deeper levels await.';
+  setTimeout(()=>$('winScreen').classList.remove('hidden'), 650);
+  updateHUD();
+}
+function burst(cx,cy,color,count){
+  for(let i=0;i<count;i++){ const a=Math.random()*Math.PI*2, v=0.6+Math.random()*2.6;
+    particles.push({x:cx+.5,y:cy+.5,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,color}); }
+}
+/* drones drift toward the player through corridors (BFS step, slower than you) */
+function droneStep(d){
+  const prev = Array.from({length:N},()=>Array(N).fill(null));
+  const q=[[player.x,player.y]]; prev[player.y][player.x]=[-1,-1];
+  while(q.length){ const [x,y]=q.shift(); if(x===d.x&&y===y&&false) break;
+    for(const [dx,dy] of DIRS){ const nx=x+dx,ny=y+dy;
+      if(nx>=0&&ny>=0&&nx<N&&ny<N&&grid[ny][nx]===0&&!prev[ny][nx]){prev[ny][nx]=[x,y];q.push([nx,ny]);} } }
+  let cur=[d.x,d.y];
+  if(prev[d.y][d.x] && !(d.x===player.x&&d.y===player.y)){
+    let steps=0;
+    while(prev[cur[1]][cur[0]] && prev[cur[1]][cur[0]][0]>=0 && steps++<400){
+      const p = prev[cur[1]][cur[0]];
+      if(p[0]===player.x && p[1]===player.y) break;
+      cur = p;
+      if(Math.abs(cur[0]-d.x)+Math.abs(cur[1]-d.y)===1) break;
+    }
+    if(Math.abs(cur[0]-d.x)+Math.abs(cur[1]-d.y)===1){ d.x=cur[0]; d.y=cur[1]; }
+  }
+  if(d.x===player.x && d.y===player.y && playing && !won){
+    sfx.hit(); shake = 10; burst(player.x,player.y,'#ff5470',34);
+    moves += 15; toast('⚠ Sentry hit! +15 moves penalty');
+    player.x = 1; player.y = 1; player.px = 1; player.py = 1; markExplored(); updateHUD();
+  }
+}
+
+/* ---------- rendering ---------- */
+function resize(){
+  const r = $('stage').getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio||1);
+  cv.width = r.width*dpr; cv.height = r.height*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize', resize);
+let lastT = performance.now(), droneAcc = 0;
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt = Math.min(50, now-lastT); lastT = now;
+  if(playing && !won){ elapsed = now-startT; $('hTime').textContent = fmt(elapsed); }
+  player.px += (player.x-player.px)*Math.min(1,dt/55);
+  player.py += (player.y-player.py)*Math.min(1,dt/55);
+  for(const d of drones){ d.px += (d.x-d.px)*Math.min(1,dt/160); d.py += (d.y-d.py)*Math.min(1,dt/160); }
+  if(playing && !won){ droneAcc += dt;
+    if(droneAcc > 620){ droneAcc = 0; drones.forEach(droneStep); } }
+  draw(now);
+}
+function draw(now){
+  const W = cv.clientWidth, H = cv.clientHeight; if(!W||!H) return;
+  ctx.clearRect(0,0,W,H);
+  const bg = ctx.createRadialGradient(W/2,H/2,60,W/2,H/2,Math.max(W,H)*.75);
+  bg.addColorStop(0,'#0d1130'); bg.addColorStop(.6,'#070818'); bg.addColorStop(1,'#03040c');
+  ctx.fillStyle = bg; ctx.fillRect(0,0,W,H);
+  if(!grid.length) return;
+  const cell = Math.min(W,H)*0.94/N;
+  const ox = (W-cell*N)/2 + (shake? (Math.random()-.5)*shake:0);
+  const oy = (H-cell*N)/2 + (shake? (Math.random()-.5)*shake:0);
+  if(shake>0) shake *= 0.82; if(shake<0.2) shake = 0;
+  const t = now/1000;
+  /* floor tiles + explored tint */
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+    if(grid[y][x]===1) continue;
+    ctx.fillStyle = explored[y][x] ? 'rgba(46,64,150,.30)' : 'rgba(24,30,74,.20)';
+    ctx.fillRect(ox+x*cell+1, oy+y*cell+1, cell-2, cell-2);
+  }
+  /* trail */
+  for(const p of trail){ p.a *= 0.985;
+    ctx.fillStyle = 'rgba(55,244,255,'+(p.a*.35)+')';
+    ctx.beginPath(); ctx.arc(ox+(p.x+.5)*cell, oy+(p.y+.5)*cell, cell*.16*p.a+1, 0, 7); ctx.fill(); }
+  /* walls: neon blocks with glowing top edge */
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+    if(grid[y][x]!==1) continue;
+    const px = ox+x*cell, py = oy+y*cell;
+    const hueShift = (x+y)%7;
+    ctx.fillStyle = ['#1b2352','#1e2760','#191f4a','#212a68','#1b2352','#1e2760','#191f4a'][hueShift];
+    ctx.fillRect(px,py,cell,cell);
+    ctx.fillStyle = 'rgba(125,107,255,.85)';
+    if(y+1<N && grid[y+1][x]===0) ctx.fillRect(px,py+cell-2.5,cell,2.5);
+    if(x+1<N && grid[y][x+1]===0) ctx.fillRect(px+cell-2.5,py,2.5,cell);
+    ctx.fillStyle = 'rgba(55,244,255,.5)';
+    if(y>0 && grid[y-1][x]===0) ctx.fillRect(px,py,cell,1.6);
+    if(x>0 && grid[y][x-1]===0) ctx.fillRect(px,py,1.6,cell);
+  }
+  /* exit portal */
+  const unlocked = cores.every(c=>c.got);
+  const ex = ox+(exit.x+.5)*cell, ey = oy+(exit.y+.5)*cell;
+  const pulse = 1 + Math.sin(t*4)*0.12;
+  ctx.save(); ctx.translate(ex,ey);
+  for(let i=3;i>=1;i--){
+    ctx.beginPath(); ctx.arc(0,0,cell*.42*pulse*i/3,0,7);
+    ctx.strokeStyle = unlocked ? 'rgba(55,244,255,'+(.95-i*.22)+')' : 'rgba(255,84,112,'+(.8-i*.18)+')';
+    ctx.lineWidth = 3; ctx.shadowColor = unlocked?'#37f4ff':'#ff5470'; ctx.shadowBlur = 18; ctx.stroke();
+  }
+  ctx.rotate(t*1.6);
+  ctx.fillStyle = unlocked ? '#bffcff' : '#ffd3da';
+  ctx.shadowColor = unlocked?'#37f4ff':'#ff5470'; ctx.shadowBlur = 22;
+  ctx.beginPath();
+  for(let i=0;i<5;i++){ const a=i*Math.PI*2/5-Math.PI/2, r=cell*.2;
+    ctx[i?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r); }
+  ctx.closePath(); ctx.fill(); ctx.restore();
+  ctx.fillStyle = unlocked?'#9ff7ff':'#ffb3bf'; ctx.font='800 '+Math.max(10,cell*.34)+'px sans-serif';
+  ctx.textAlign='center'; ctx.fillText(unlocked?'EXIT':'LOCKED', ex, ey-cell*.58);
+  /* cores */
+  for(const c of cores){ if(c.got) continue;
+    const cx = ox+(c.x+.5)*cell, cy = oy+(c.y+.5)*cell + Math.sin(t*3+c.x)*cell*.06;
+    ctx.save(); ctx.translate(cx,cy); ctx.rotate(Math.PI/4 + Math.sin(t*2)*.25);
+    ctx.fillStyle = '#ffe93d'; ctx.shadowColor='#ffe93d'; ctx.shadowBlur=24;
+    const s = cell*.26; ctx.fillRect(-s/2,-s/2,s,s);
+    ctx.fillStyle = '#fff7c4'; ctx.fillRect(-s/4,-s/4,s/2,s/2); ctx.restore();
+  }
+  /* drones */
+  for(const d of drones){
+    const dx = ox+(d.px+.5)*cell, dy = oy+(d.py+.5)*cell + Math.sin(t*5+d.x)*cell*.05;
+    ctx.save(); ctx.translate(dx,dy);
+    ctx.fillStyle = '#2a0f1e'; ctx.strokeStyle='#ff5470'; ctx.lineWidth=2;
+    ctx.shadowColor='#ff5470'; ctx.shadowBlur=16;
+    ctx.beginPath(); ctx.arc(0,0,cell*.3,0,7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff5470'; ctx.beginPath(); ctx.arc(0,0,cell*.13*(1+Math.sin(t*6)*.25),0,7); ctx.fill();
+    ctx.strokeStyle='rgba(255,84,112,.8)';
+    for(let i=0;i<4;i++){ const a=t*2.4+i*Math.PI/2;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a)*cell*.3,Math.sin(a)*cell*.3);
+      ctx.lineTo(Math.cos(a)*cell*.46,Math.sin(a)*cell*.46); ctx.stroke(); }
+    ctx.restore();
+  }
+  /* player */
+  const px = ox+(player.px+.5)*cell, py = oy+(player.py+.5)*cell;
+  const glow = ctx.createRadialGradient(px,py,2,px,py,cell*3.4);
+  glow.addColorStop(0,'rgba(55,244,255,.34)'); glow.addColorStop(1,'rgba(55,244,255,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(px,py,cell*3.4,0,7); ctx.fill();
+  ctx.save(); ctx.translate(px,py);
+  ctx.fillStyle = '#eaffff'; ctx.shadowColor='#37f4ff'; ctx.shadowBlur=26;
+  ctx.beginPath(); ctx.arc(0,0,cell*.3,0,7); ctx.fill();
+  ctx.fillStyle = '#37f4ff'; ctx.beginPath(); ctx.arc(0,0,cell*.19,0,7); ctx.fill();
+  ctx.fillStyle = '#062a33';
+  ctx.beginPath(); ctx.arc(-cell*.07,-cell*.03,cell*.035,0,7); ctx.arc(cell*.07,-cell*.03,cell*.035,0,7); ctx.fill();
+  ctx.strokeStyle='rgba(255,61,242,.9)'; ctx.lineWidth=2.5; ctx.shadowColor='#ff3df2';
+  ctx.beginPath(); ctx.arc(0,0,cell*.42,t*2.2,t*2.2+4.2); ctx.stroke();
+  ctx.restore();
+  /* particles */
+  particles = particles.filter(p=>p.life>0);
+  for(const p of particles){ p.x+=p.vx*0.016; p.y+=p.vy*0.016; p.vy+=0.02; p.life-=0.022;
+    ctx.globalAlpha = Math.max(0,p.life); ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color; ctx.shadowBlur = 12;
+    ctx.beginPath(); ctx.arc(ox+p.x*cell, oy+p.y*cell, 3, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+  /* fog of war: darkness beyond your light, explored areas stay dim */
+  const fog = document.createElement('canvas'); fog.width=W; fog.height=H;
+  const fx = fog.getContext('2d');
+  fx.fillStyle = 'rgba(2,3,10,.88)'; fx.fillRect(0,0,W,H);
+  fx.globalCompositeOperation = 'destination-out';
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++) if(explored[y][x]){
+    fx.fillStyle='rgba(0,0,0,.55)';
+    fx.beginPath(); fx.arc(ox+(x+.5)*cell,oy+(y+.5)*cell,cell*.95,0,7); fx.fill(); }
+  const light = fx.createRadialGradient(px,py,cell*.4,px,py,cell*4.6);
+  light.addColorStop(0,'rgba(0,0,0,1)'); light.addColorStop(.65,'rgba(0,0,0,.92)'); light.addColorStop(1,'rgba(0,0,0,0)');
+  fx.fillStyle = light; fx.beginPath(); fx.arc(px,py,cell*4.6,0,7); fx.fill();
+  ctx.drawImage(fog,0,0,W,H);
+  drawMinimap(t);
+}
+function drawMinimap(t){
+  const S = 168, c = S/N; mmx.clearRect(0,0,S,S);
+  mmx.fillStyle = '#05071a'; mmx.fillRect(0,0,S,S);
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+    if(!explored[y][x]) continue;
+    mmx.fillStyle = grid[y][x]===1 ? '#2b377e' : '#141b45';
+    mmx.fillRect(x*c,y*c,Math.ceil(c),Math.ceil(c));
+  }
+  for(const k of cores){ if(k.got) continue;
+    mmx.fillStyle='#ffe93d'; mmx.shadowColor='#ffe93d'; mmx.shadowBlur=6;
+    mmx.fillRect((k.x+.3)*c,(k.y+.3)*c,c*.4,c*.4); }
+  mmx.shadowBlur=0;
+  mmx.fillStyle = cores.every(k=>k.got) ? '#37f4ff' : '#ff5470';
+  mmx.beginPath(); mmx.arc((exit.x+.5)*c,(exit.y+.5)*c,Math.max(3,c*.45),0,7); mmx.fill();
+  for(const d of drones){ mmx.fillStyle='#ff5470';
+    mmx.beginPath(); mmx.arc((d.x+.5)*c,(d.y+.5)*c,Math.max(2.4,c*.36),0,7); mmx.fill(); }
+  mmx.fillStyle='#fff'; mmx.shadowColor='#37f4ff'; mmx.shadowBlur=9;
+  mmx.beginPath(); mmx.arc((player.px+.5)*c,(player.py+.5)*c,Math.max(3,c*.48),0,7); mmx.fill();
+  mmx.shadowBlur=0;
+}
+
+/* ---------- input ---------- */
+const KEYMAP = {ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],
+                ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]};
+let held = null, heldTimer = null;
+window.addEventListener('keydown', e=>{
+  if(KEYMAP[e.code]){ e.preventDefault();
+    if(held!==e.code){ held=e.code; tryMove(...KEYMAP[e.code]);
+      clearInterval(heldTimer);
+      heldTimer=setInterval(()=>{ if(held) tryMove(...KEYMAP[held]); },150); } }
+  if(e.code==='KeyR' && playing) newGame(diff,true);
+  if(e.code==='Enter' && won) nextLevel();
+});
+window.addEventListener('keyup', e=>{ if(held===e.code){ held=null; clearInterval(heldTimer); } });
+let touchStart = null;
+cv.addEventListener('touchstart', e=>{ touchStart=[e.touches[0].clientX,e.touches[0].clientY]; }, {passive:true});
+cv.addEventListener('touchend', e=>{
+  if(!touchStart) return;
+  const dx=e.changedTouches[0].clientX-touchStart[0], dy=e.changedTouches[0].clientY-touchStart[1];
+  if(Math.hypot(dx,dy)>24) tryMove(Math.abs(dx)>Math.abs(dy)?Math.sign(dx):0, Math.abs(dx)>Math.abs(dy)?0:Math.sign(dy));
+  touchStart=null;
+}, {passive:true});
+document.querySelectorAll('#dpad button').forEach(b=>{
+  b.addEventListener('click', ()=>{ const [x,y]=b.dataset.dir.split(',').map(Number); tryMove(x,y); });
+});
+document.querySelectorAll('.diff').forEach(b=>b.addEventListener('click',()=>newGame(b.dataset.diff)));
+function nextLevel(){ level++; newGame(diff,true); }
+$('btnNext').addEventListener('click', nextLevel);
+$('btnNew').addEventListener('click', ()=>{ if(playing||won) newGame(diff,true);
+  else $('startScreen').classList.remove('hidden'); });
+$('btnSound').addEventListener('click', e=>{ soundOn=!soundOn;
+  e.target.textContent = soundOn?'SOUND ON':'SOUND OFF'; });
+
+/* demo/attract maze behind the start screen, then go */
+diff='med'; N=21; grid=genMaze(N);
+explored=Array.from({length:N},()=>Array(N).fill(true));
+const far0=farCells(grid,N); exit={x:far0[0].x,y:far0[0].y};
+cores=[{x:far0[8].x,y:far0[8].y,got:false},{x:far0[30].x,y:far0[30].y,got:true},{x:far0[60].x,y:far0[60].y,got:false}];
+drones=[{x:far0[15].x,y:far0[15].y,px:far0[15].x,py:far0[15].y,t:0}];
+player={x:1,y:1,px:1,py:1}; renderCores(); updateHUD();
+resize(); requestAnimationFrame(frame);
+/* hooks for automated testing / screenshots */
+window.__maze = { newGame, tryMove, win, get state(){ return {player:{x:player.x,y:player.y},
+  exit, moves, cores:cores.map(c=>({...c})), playing, won, N, grid}; } };
+const QS = new URLSearchParams(location.search);
+if(QS.has('autostart')) newGame(QS.get('diff')||'med');
+/* screenshot/demo scenes: ?scene=play|win walks the real solution path */
+function pathTo(tx,ty){
+  const prev=Array.from({length:N},()=>Array(N).fill(null));
+  const q=[[player.x,player.y]]; prev[player.y][player.x]=[-1,-1];
+  while(q.length){ const [x,y]=q.shift(); if(x===tx&&y===ty) break;
+    for(const [dx,dy] of DIRS){ const nx=x+dx,ny=y+dy;
+      if(nx>=0&&ny>=0&&nx<N&&ny<N&&grid[ny][nx]===0&&!prev[ny][nx]){prev[ny][nx]=[x,y];q.push([nx,ny]);} } }
+  const path=[]; let cur=[tx,ty];
+  while(cur && !(cur[0]===player.x&&cur[1]===player.y)){ path.unshift(cur); cur=prev[cur[1]][cur[0]]; }
+  return path;
+}
+function walkPath(path){ for(const [x,y] of path) tryMove(x-player.x,y-player.y); }
+if(QS.get('scene')==='play'||QS.get('scene')==='win'){
+  newGame('med');
+  const targets=[...cores.map(c=>[c.x,c.y]),[exit.x,exit.y]];
+  if(QS.get('scene')==='play'){
+    walkPath(pathTo(targets[0][0],targets[0][1]));
+    const half=pathTo(targets[1][0],targets[1][1]);
+    walkPath(half.slice(0,Math.ceil(half.length*0.55)));
+    player.px=player.x; player.py=player.y;
+    drones.forEach(d=>{d.px=d.x;d.py=d.y;});
+    toast('Core secured! 2 to go');
+  } else {
+    startT = performance.now()-83400; /* demo run duration for the win card */
+    for(const [tx,ty] of targets) walkPath(pathTo(tx,ty));
+    player.px=player.x; player.py=player.y;
+  }
+}
+</script>
+</body>
+</html>
