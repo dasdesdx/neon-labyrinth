@@ -1,0 +1,38 @@
+# NEON LABYRINTH
+
+An original offline maze game built for the make.fun bounty
+"Make the best maze game" (ends 13 Dec 2026, 20:00 SGT).
+
+You are the last runner in a sleeping circuit-city. Collect the energy
+cores to unlock the exit portal, dodge the sentry drones, and escape —
+every run is timed and every step counted. Your map fills in as you explore.
+
+## How to play
+
+Open `game/index.html` in a desktop browser — no network, no build step.
+
+- **Move:** WASD, arrow keys (hold to keep moving), swipe, or on-screen D-pad
+- **R:** restart the maze · **Enter:** next level after escaping
+- Collect **all energy cores** to unlock the portal (LOCKED → EXIT)
+- A **sentry drone** hit costs **+15 moves** and returns you to the start
+- Difficulties: Easy 15×15 (2 cores), Normal 21×21 (3 cores),
+  Hard 29×29 (4 cores); each level grows the maze
+- Best time per difficulty is saved locally
+
+## Features
+
+- Procedurally generated maze every run (recursive backtracker + loop carving)
+- Visible neon maze, marked exit portal, minimap that fills as you go
+- Timed (0.1s) and move-counted runs with HUD + win card
+- Fog-of-war lighting: bright radius around you, explored areas stay dim
+- Sentry drones pathfinding through corridors toward you
+- Particle bursts, screen shake, trail, synth sound effects (mutable)
+- Single static HTML file: canvas + vanilla JS + WebAudio, zero assets
+
+## Layout
+
+- `game/index.html` — the playable game (static, offline)
+- `main.ts` — Node 22 entrypoint; writes the dossier to the output dir
+- `screenshots/` — 4 real renders of the game
+- `LICENSE` — MIT
+- `SUBMISSION.md` — exact submission steps and remaining setup
